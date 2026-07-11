@@ -34,6 +34,13 @@ export default function AdminDashboard() {
   // File upload state
   const [uploadingImage, setUploadingImage] = useState(false);
 
+  // Tabs & Audit Log states
+  const [activeTab, setActiveTab] = useState('staff');
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logsSearchQuery, setLogsSearchQuery] = useState('');
+  const [actionFilter, setActionFilter] = useState('ALL');
+
   // Load staff list
   const fetchStaff = async () => {
     try {
@@ -52,9 +59,52 @@ export default function AdminDashboard() {
     }
   };
 
+  const fetchAuditLogs = async () => {
+    try {
+      setLoadingLogs(true);
+      const { data } = await api.get('/api/admin/audit-logs');
+      setAuditLogs(data);
+    } catch (err) {
+      toast.error('Failed to load audit logs');
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
   useEffect(() => {
     fetchStaff();
+    fetchAuditLogs();
   }, []);
+
+  // Filter audit logs
+  const filteredAuditLogs = auditLogs.filter(log => {
+    const matchesSearch = 
+      log.userEmail?.toLowerCase().includes(logsSearchQuery.toLowerCase()) ||
+      log.action?.toLowerCase().includes(logsSearchQuery.toLowerCase()) ||
+      log.details?.toLowerCase().includes(logsSearchQuery.toLowerCase());
+    const matchesAction = actionFilter === 'ALL' || log.action === actionFilter;
+    return matchesSearch && matchesAction;
+  });
+
+  const getActionBadgeColor = (action) => {
+    switch (action) {
+      case 'USER_LOGIN': return { bg: 'rgba(34, 197, 94, 0.15)', color: '#22c55e' };
+      case 'USER_REGISTER': return { bg: 'rgba(59, 130, 246, 0.15)', color: '#3b82f6' };
+      case 'CHANGE_PASSWORD': return { bg: 'rgba(234, 179, 8, 0.15)', color: '#eab308' };
+      case 'UPDATE_PROFILE': return { bg: 'rgba(168, 85, 247, 0.15)', color: '#a855f7' };
+      case 'CREATE_STAFF': return { bg: 'rgba(34, 197, 94, 0.2)', color: '#10b981' };
+      case 'UPDATE_STAFF': return { bg: 'rgba(59, 130, 246, 0.2)', color: '#2563eb' };
+      case 'DELETE_STAFF': return { bg: 'rgba(239, 68, 68, 0.15)', color: '#ef4444' };
+      case 'UPDATE_GLOBAL_TARGETS': return { bg: 'rgba(249, 115, 22, 0.15)', color: '#f97316' };
+      case 'CREATE_CANDIDATE': return { bg: 'rgba(16, 185, 129, 0.15)', color: '#10b981' };
+      case 'UPDATE_CANDIDATE': return { bg: 'rgba(99, 102, 241, 0.15)', color: '#6366f1' };
+      case 'DELETE_CANDIDATE': return { bg: 'rgba(239, 68, 68, 0.2)', color: '#dc2626' };
+      case 'UPDATE_RECRUITMENT_STATUS': return { bg: 'rgba(6, 182, 212, 0.15)', color: '#06b6d4' };
+      case 'SAVE_WEEKLY_REVIEW': return { bg: 'rgba(14, 165, 233, 0.15)', color: '#0ea5e9' };
+      case 'SAVE_MONTHLY_REVIEW': return { bg: 'rgba(79, 70, 229, 0.15)', color: '#4f46e5' };
+      default: return { bg: 'var(--rms-surface-2)', color: 'var(--rms-text-muted)' };
+    }
+  };
 
   // Filter staff list
   const filteredStaffList = staffList.filter(staff =>
@@ -238,7 +288,49 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="row g-4">
+      {/* Navigation Tabs */}
+      <div className="d-flex gap-3 mb-4" style={{ borderBottom: '1px solid var(--rms-border)', paddingBottom: '10px' }}>
+        <button
+          onClick={() => setActiveTab('staff')}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: activeTab === 'staff' ? 'var(--rms-primary)' : 'var(--rms-text-muted)',
+            fontWeight: '600',
+            fontSize: '0.95rem',
+            padding: '4px 12px',
+            borderBottom: activeTab === 'staff' ? '2px solid var(--rms-primary)' : 'none',
+            borderRadius: '0',
+            cursor: 'pointer',
+            outline: 'none'
+          }}
+        >
+          <i className="bi bi-people-fill me-2" />Staff Management
+        </button>
+        <button
+          onClick={() => {
+            setActiveTab('audit');
+            fetchAuditLogs();
+          }}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: activeTab === 'audit' ? 'var(--rms-primary)' : 'var(--rms-text-muted)',
+            fontWeight: '600',
+            fontSize: '0.95rem',
+            padding: '4px 12px',
+            borderBottom: activeTab === 'audit' ? '2px solid var(--rms-primary)' : 'none',
+            borderRadius: '0',
+            cursor: 'pointer',
+            outline: 'none'
+          }}
+        >
+          <i className="bi bi-shield-lock-fill me-2" />System Audit Logs
+        </button>
+      </div>
+
+      {activeTab === 'staff' ? (
+        <div className="row g-4">
 
         {/* Left Column: Staff Configuration & Global Targets */}
         <div className="col-lg-4 col-md-5 d-flex flex-column gap-4">
@@ -528,6 +620,117 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+      ) : (
+        /* Audit Logs View */
+        <div style={cardStyle}>
+          <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+            <div>
+              <h2 style={{ ...headerStyle, fontSize: '1.2rem' }}>System Audit Logs</h2>
+              <p style={{ color: 'var(--rms-text-muted)', fontSize: '0.8rem', margin: 0 }}>
+                Chronological history of security, recruitment, and configuration changes.
+              </p>
+            </div>
+            <button
+              style={outlineButtonStyle}
+              onClick={fetchAuditLogs}
+              disabled={loadingLogs}
+            >
+              {loadingLogs ? (
+                <span className="spinner-border spinner-border-sm me-1" role="status" />
+              ) : (
+                <i className="bi bi-arrow-clockwise me-1" />
+              )}
+              Refresh Logs
+            </button>
+          </div>
+
+          {/* Filters Bar */}
+          <div className="row g-3 mb-4">
+            <div className="col-md-6 col-lg-8">
+              <div style={{ position: 'relative' }}>
+                <i className="bi bi-search" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--rms-text-muted)' }} />
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Search logs by email, action, details..."
+                  value={logsSearchQuery}
+                  onChange={(e) => setLogsSearchQuery(e.target.value)}
+                  style={{ background: 'var(--rms-surface-2)', border: '1px solid var(--rms-border)', color: 'var(--rms-text)', borderRadius: '8px', paddingLeft: '36px' }}
+                />
+              </div>
+            </div>
+            <div className="col-md-6 col-lg-4">
+              <select
+                className="form-select"
+                value={actionFilter}
+                onChange={(e) => setActionFilter(e.target.value)}
+                style={{ background: 'var(--rms-surface-2)', border: '1px solid var(--rms-border)', color: 'var(--rms-text)', borderRadius: '8px' }}
+              >
+                <option value="ALL">All Action Types</option>
+                {Array.from(new Set(auditLogs.map(l => l.action))).map(act => (
+                  <option key={act} value={act}>{act}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Audit Logs Table */}
+          {loadingLogs && auditLogs.length === 0 ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-primary" role="status" />
+              <p className="mt-2" style={{ color: 'var(--rms-text-muted)' }}>Loading system logs...</p>
+            </div>
+          ) : filteredAuditLogs.length === 0 ? (
+            <p style={{ color: 'var(--rms-text-muted)', textAlign: 'center', padding: '48px 0' }}>
+              No audit logs found matching the filters.
+            </p>
+          ) : (
+            <div className="table-responsive" style={{ maxHeight: '600px', overflowY: 'auto' }}>
+              <table className="table table-hover align-middle" style={{ color: 'var(--rms-text)', borderColor: 'var(--rms-border)' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid var(--rms-border)', color: 'var(--rms-text-muted)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    <th style={{ padding: '12px 16px' }}>Timestamp</th>
+                    <th style={{ padding: '12px 16px' }}>User Email</th>
+                    <th style={{ padding: '12px 16px' }}>Action</th>
+                    <th style={{ padding: '12px 16px' }}>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAuditLogs.map((log) => {
+                    const badge = getActionBadgeColor(log.action);
+                    return (
+                      <tr key={log.id} style={{ borderBottom: '1px solid var(--rms-border)' }}>
+                        <td style={{ padding: '12px 16px', fontSize: '0.85rem', whiteSpace: 'nowrap', color: 'var(--rms-text-muted)' }}>
+                          {new Date(log.timestamp).toLocaleString()}
+                        </td>
+                        <td style={{ padding: '12px 16px', fontSize: '0.85rem', fontWeight: 600 }}>
+                          {log.userEmail}
+                        </td>
+                        <td style={{ padding: '12px 16px' }}>
+                          <span style={{
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            textTransform: 'uppercase',
+                            background: badge.bg,
+                            color: badge.color
+                          }}>
+                            {log.action}
+                          </span>
+                        </td>
+                        <td style={{ padding: '12px 16px', fontSize: '0.85rem', color: 'var(--rms-text-muted)', maxWidth: '400px', wordBreak: 'break-word' }}>
+                          {log.details}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
